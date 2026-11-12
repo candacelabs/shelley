@@ -102,7 +102,7 @@ stdin JSON:
 {
   "conversation_id": "cXXXXXX",
   "slug": "my-slug",
-  "cwd": "/home/user/project",
+  "cwd": "/srv/project",
   "model": "claude-sonnet-4.5"
 }
 ```
@@ -202,7 +202,7 @@ stdin JSON:
   "raw_message": "/foo the rest of the message after /foo",
   "conversation_id": "cXXXXXX",
   "is_new_conversation": false,
-  "cwd": "/home/user/project",
+  "cwd": "/srv/project",
   "model": "claude-sonnet-4.5",
   "user_email": "you@example.com"
 }

@@ -8,7 +8,7 @@ frozenLockfile: true
 minimumReleaseAge: 10080
 # Don't make pnpm enforce packageManager: it would record itself in
 # pnpm-lock.yaml as a first YAML document, the only one GitHub's dependency
-# graph reads (dependabot/dependabot-core#15904). mise.toml holds the pnpm
+# graph reads (dependabot-core issue 15904). mise.toml holds the pnpm
 # version instead, and scripts/with-node enforces it.
 pmOnFail: ignore
 # CI restores node_modules from a host-wide cache built against another

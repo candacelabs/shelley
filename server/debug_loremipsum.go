@@ -176,7 +176,7 @@ func commaInt(n int) string {
 // generateLoremConversation creates a conversation and fills it with turns
 // batches of synthetic messages. Returns the conversation id.
 func (s *Server) generateLoremConversation(ctx context.Context, turns int, model string) (string, error) {
-	cwd := "/home/exedev/exe-loremipsum"
+	cwd := "/srv/exe-loremipsum"
 	conv, err := s.db.CreateConversation(ctx, nil, true, &cwd, &model, db.ConversationOptions{
 		ThinkingLevel: "medium",
 		// Synthetic data should never ping the user.

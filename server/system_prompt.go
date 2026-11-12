@@ -79,12 +79,12 @@ var systemPromptVariables = []SystemPromptVariable{
 // outside a git repository, say, GitInfo is nil.
 func validateSystemPromptTemplate(tmpl string) *TemplateProblem {
 	for _, data := range []*SystemPromptData{{template: tmpl}, {
-		WorkingDirectory: "/home/user/project",
-		GitInfo:          &GitInfo{Root: "/home/user/project"},
+		WorkingDirectory: "/srv/project",
+		GitInfo:          &GitInfo{Root: "/srv/project"},
 		Codebase: &CodebaseInfo{
-			InjectFiles:         []string{"/home/user/project/AGENTS.md"},
-			InjectFileContents:  map[string]string{"/home/user/project/AGENTS.md": "guidance"},
-			SubdirGuidanceFiles: []string{"/home/user/project/ui/AGENTS.md"},
+			InjectFiles:         []string{"/srv/project/AGENTS.md"},
+			InjectFileContents:  map[string]string{"/srv/project/AGENTS.md": "guidance"},
+			SubdirGuidanceFiles: []string{"/srv/project/ui/AGENTS.md"},
 		},
 		IsExeDev:           true,
 		IsSudoAvailable:    true,
@@ -402,7 +402,7 @@ func HookHeaders(h http.Header) [][2]string {
 //	{
 //	  "prompt": "the user's message",
 //	  "model": "claude-sonnet-4.5",
-//	  "cwd": "/home/user/project",
+//	  "cwd": "/srv/project",
 //	  "readonly": {
 //	    "conversation_id": "abc-123",
 //	    "is_subagent": false,

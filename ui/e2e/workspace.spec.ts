@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { createConversationViaAPIWithDetails, testWorkingDirectory } from "./helpers";
+import { VM_HOME } from "../src/vmHome";
 
 // These specs exercise workspace mode, which each test turns on before its
 // page loads and off again so the worker's other specs see stock Shelley.
@@ -108,7 +109,7 @@ test("project editor, task creation, failed action retry, and success-only archi
   // New projects default to their own VMs, in a directory named after them.
   await expect(newProject.getByRole("radio", { name: /Their own VMs/ })).toBeChecked();
   await expect(newProject.getByLabel("Working directory", { exact: true })).toHaveValue(
-    `/home/exedev/${name.toLowerCase().replace(" ", "-")}`,
+    `${VM_HOME}/${name.toLowerCase().replace(" ", "-")}`,
   );
   await newProject.getByRole("radio", { name: /This Shelley host/ }).check();
   await expect(newProject.getByLabel("Working directory", { exact: true })).toHaveValue("");

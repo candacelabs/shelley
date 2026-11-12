@@ -6,7 +6,7 @@ Type=simple
 User=exedev
 Group=exedev
 WorkingDirectory=/home/exedev
-ExecStart=/home/exedev/srv/srv
+ExecStart=/bin/sh -c 'exec "$HOME/srv/srv"'
 Restart=always
 RestartSec=5
 Environment=HOME=/home/exedev

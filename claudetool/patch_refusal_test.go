@@ -16,7 +16,7 @@ var (
 type refusalVM struct{}
 
 func (refusalVM) Name() string                       { return "project-vm" }
-func (refusalVM) Dir() string                        { return "/home/exedev/project" }
+func (refusalVM) Dir() string                        { return "/srv/project" }
 func (refusalVM) Prepare(context.Context) error      { return errRefusalVM }
 func (refusalVM) Command(string, ...string) []string { return nil }
 

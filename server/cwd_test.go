@@ -630,7 +630,7 @@ func TestConversationCwdReturnedInList(t *testing.T) {
 // TestSystemPromptUsesCwdFromConversation verifies that when a conversation
 // is created with a specific cwd, the system prompt is generated using that
 // directory (not the server's working directory). This tests the fix for
-// https://github.com/boldsoftware/shelley/issues/30
+// upstream shelley issue 30
 func TestSystemPromptUsesCwdFromConversation(t *testing.T) {
 	t.Parallel()
 	// Create a temp directory with an AGENTS.md file

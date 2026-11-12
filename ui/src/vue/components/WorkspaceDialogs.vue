@@ -267,6 +267,7 @@ import ProjectVMFields from "./ProjectVMFields.vue";
 import { workspaceApi, type Project } from "../../services/workspace";
 import { api } from "../../services/api";
 import type { Conversation } from "../../types";
+import { VM_HOME } from "../../vmHome";
 import { useWorkspace } from "../composables/workspace";
 import { useI18n } from "../composables/i18n";
 import { errorMessage } from "../../utils/errorMessage";
@@ -284,7 +285,7 @@ const draft = ref<Project | null>(null);
 // saves to it.
 const editingName = ref("");
 // The VM user's home, where the base VM's setup clones the repositories.
-const HOME = "/home/exedev";
+const HOME = VM_HOME;
 const cwdTouched = ref(false);
 const saving = ref(false);
 const creating = ref(false);

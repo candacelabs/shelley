@@ -15,7 +15,7 @@ func newSharedVMProject(t *testing.T) (*Server, *db.DB, string, *fakeSSH, *fakeE
 	exe := &fakeExeDev{vms: map[string]string{"hub": "2026-01-01T00:00:00Z"}}
 	s.conversationVMs.exe = exe.exec
 	created := workspaceResponse[db.Project](t, workspaceAPI(s, "POST", "/api/projects",
-		`{"name":"Hub","cwd":"/home/exedev/hub","vm":{"shared_vm":"hub","integration":"me-exe"}}`), 201)
+		`{"name":"Hub","cwd":"/srv/hub","vm":{"shared_vm":"hub","integration":"me-exe"}}`), 201)
 	if created.VM == nil || *created.VM != (db.ProjectVM{SharedVM: "hub", Integration: "me-exe"}) {
 		t.Fatalf("shared VM not persisted: %+v", created.VM)
 	}
@@ -51,7 +51,7 @@ func TestSharedConversationVM(t *testing.T) {
 		t.Fatalf("shared project started a setup: %+v %v", got.VM, err)
 	}
 	prompt, err := conversationPrompt(t, s, ids[0])
-	if err != nil || !strings.Contains(prompt, "SHARES") || !strings.Contains(prompt, `ssh_target "hub": runs over ssh on hub. bash commands start in /home/exedev/hub`) {
+	if err != nil || !strings.Contains(prompt, "SHARES") || !strings.Contains(prompt, `ssh_target "hub": runs over ssh on hub. bash commands start in /srv/hub`) {
 		t.Fatalf("shared conversation prompt: %v\n%s", err, prompt)
 	}
 

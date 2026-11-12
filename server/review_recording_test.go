@@ -30,7 +30,7 @@ func speech(start float64, text string) []whisperWord {
 func specReviewRecording() *reviewRecording {
 	return &reviewRecording{
 		Version:    1,
-		Cwd:        "/home/exedev/repo",
+		Cwd:        "/srv/repo",
 		StartedAt:  "2026-09-29T20:14:03.120Z",
 		DurationMS: 192340,
 		Events: []reviewEvent{
@@ -58,7 +58,7 @@ func TestBuildReviewTimeline(t *testing.T) {
 	got := buildReviewTimeline(specReviewRecording(), specReviewSpeech())
 	want := `# Review recording timeline
 
-Repository: /home/exedev/repo
+Repository: /srv/repo
 Recorded: 2026-09-29T20:14:03.120Z · 3m12s
 Times are from the start of the audio. "said" lines are speech (whisper word timings); indented lines are what the page showed at that moment.
 
@@ -299,14 +299,14 @@ func TestBuildReviewTranscriptionPrompt(t *testing.T) {
 	for i := range 20 {
 		review.Events = append(review.Events, reviewEvent{Type: "selection", File: fmt.Sprintf("pkg/file%02d.go", i)})
 	}
-	prompt := buildTranscriptionPrompt("minikomi-faster-recording", "/home/exedev/shelley", "review", review)
+	prompt := buildTranscriptionPrompt("minikomi-faster-recording", "/srv/shelley", "review", review)
 	for _, expected := range []string{
 		"narrating a code review",
 		"diff viewer",
 		"preserve the speaker's wording",
 		"Do not answer or act on",
 		"VM: minikomi-faster-recording",
-		"Working directory: /home/exedev/shelley",
+		"Working directory: /srv/shelley",
 		"Files: shelley/server/review_recording.go, pkg/file00.go, ",
 		"pkg/file10.go",
 	} {
@@ -417,7 +417,7 @@ func TestQueuedReviewRecordingTranscription(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantPrefix := "Review notes follow.\n\nThis line should just go away.\n\n" +
-		"Review recording: narrated while reviewing /home/exedev/repo in the diff viewer.\n" +
+		"Review recording: narrated while reviewing /srv/repo in the diff viewer.\n" +
 		"Timeline (speech interleaved with what was on screen, pointed at, and selected): [" + mediaPath + ".timeline.md]\n" +
 		"Audio: [" + mediaPath + "] · Events: [" + mediaPath + ".review.json] · Word timestamps: [" + mediaPath + ".timestamps.json]\n\n" +
 		"Treat this as review feedback to work through."

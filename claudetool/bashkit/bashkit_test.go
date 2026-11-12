@@ -194,7 +194,7 @@ func TestWillRunGitCommit(t *testing.T) {
 		},
 		{
 			name:       "git with env vars",
-			script:     "GIT_AUTHOR_NAME=\"Josh Bleecher Snyder\" GIT_AUTHOR_EMAIL=\"josharian@gmail.com\" git commit -am \"Updated code\"",
+			script:     "GIT_AUTHOR_NAME=\"Josh Bleecher Snyder\" GIT_AUTHOR_EMAIL=\"author@example.invalid\" git commit -am \"Updated code\"",
 			wantCommit: true,
 		},
 		{
@@ -492,8 +492,8 @@ func TestGitDirs(t *testing.T) {
 		{"git commit -m x", []string{"/wd"}},
 		{"cd /repo && git commit -m x", []string{"/repo"}},
 		{"cd /repo; make; git status", []string{"/repo"}},
-		{"cd ~/repo && git log", []string{"/home/u/repo"}},
-		{"cd && git log", []string{"/home/u"}},
+		{"cd ~/repo && git log", []string{"/srv/u/repo"}},
+		{"cd && git log", []string{"/srv/u"}},
 		{"cd sub && cd ../other && git add a && git commit -m x", []string{"/wd/other"}},
 		{"cd /a && git log && cd /b && git log", []string{"/a", "/b"}},
 		{"git -C /repo commit && git -C sub -C deeper log", []string{"/repo", "/wd/sub/deeper"}},
@@ -526,7 +526,7 @@ func TestGitDirs(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.script, func(t *testing.T) {
-			if got := GitDirs(tc.script, "/wd", "/home/u"); !slices.Equal(got, tc.want) {
+			if got := GitDirs(tc.script, "/wd", "/srv/u"); !slices.Equal(got, tc.want) {
 				t.Errorf("GitDirs(%q) = %q, want %q", tc.script, got, tc.want)
 			}
 		})

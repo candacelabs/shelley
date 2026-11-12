@@ -314,12 +314,12 @@ func TestToPromptXML(t *testing.T) {
 		{
 			Name:        "pdf-processing",
 			Description: "Extract text & tables from PDF files.",
-			Path:        "/home/user/.shelley/skills/pdf-processing/SKILL.md",
+			Path:        "/srv/user/.shelley/skills/pdf-processing/SKILL.md",
 		},
 		{
 			Name:        "data-analysis",
 			Description: "Analyze datasets and generate reports.",
-			Path:        "/home/user/.shelley/skills/data-analysis/SKILL.md",
+			Path:        "/srv/user/.shelley/skills/data-analysis/SKILL.md",
 		},
 	}
 
@@ -672,7 +672,7 @@ func TestDefaultDirsSkipsMissingDirs(t *testing.T) {
 
 func TestSkillsFoundRegardlessOfWorkingDir(t *testing.T) {
 	// This is a regression test for:
-	// https://github.com/boldsoftware/shelley/issues/83
+	// upstream shelley issue 83
 	//
 	// Skills from ~/.config/agents/skills should be discovered
 	// regardless of the current working directory.

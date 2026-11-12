@@ -36,9 +36,9 @@ Key constraints:
 - Your final message will be returned to the parent agent as the result
 ...
 
-Working directory: /home/user/project
+Working directory: /srv/project
 
-Git repository root: /home/user/project
+Git repository root: /srv/project
 
 <skills>
 ...
@@ -151,7 +151,7 @@ cheap: `git branch --show-current`, not a `git status` of a big repo.
 {
   "conversation_id": "cMT7MTV",
   "slug": "fix-login",
-  "cwd": "/home/exedev/myapp",
+  "cwd": "/srv/myapp",
   "model": "predictable"
 }
 ```

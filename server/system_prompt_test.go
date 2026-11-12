@@ -78,7 +78,7 @@ func TestSystemPromptEmptyCwdFallsBackToCurrentDir(t *testing.T) {
 
 // TestSystemPromptDetectsGitInWorkingDir verifies that the system prompt
 // correctly detects a git repo in the specified working directory, not the
-// process's cwd. Regression test for https://github.com/boldsoftware/shelley/issues/71
+// process's cwd. Regression test for upstream shelley issue 71
 func TestSystemPromptDetectsGitInWorkingDir(t *testing.T) {
 	t.Parallel()
 	// Create a temp dir with a git repo
@@ -137,7 +137,7 @@ func min(a, b int) int {
 // TestSystemPromptIncludesSkillsFromAnyWorkingDir verifies that user-level
 // skills (e.g. from ~/.config/agents/skills) appear in the system prompt
 // regardless of the conversation's working directory.
-// Regression test for https://github.com/boldsoftware/shelley/issues/83
+// Regression test for upstream shelley issue 83
 func TestSystemPromptIncludesSkillsFromAnyWorkingDir(t *testing.T) {
 	// Create a fake home with a skill
 	tmpHome := t.TempDir()
@@ -635,7 +635,7 @@ func TestRunNewConversationHookReceivesJSON(t *testing.T) {
 	_, _ = RunNewConversationHook(NewConversationHookInput{
 		Prompt: "build me a thing",
 		Model:  "claude-sonnet",
-		Cwd:    "/home/user/project",
+		Cwd:    "/srv/project",
 		Readonly: NewConversationReadonly{
 			ConversationID: "conv-456",
 			IsSubagent:     true,
@@ -654,7 +654,7 @@ func TestRunNewConversationHookReceivesJSON(t *testing.T) {
 	for _, expected := range []string{
 		`"prompt":"build me a thing"`,
 		`"model":"claude-sonnet"`,
-		`"cwd":"/home/user/project"`,
+		`"cwd":"/srv/project"`,
 	} {
 		if !strings.Contains(input, expected) {
 			t.Errorf("hook input missing %q\ngot: %s", expected, input)

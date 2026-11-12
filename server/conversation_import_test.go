@@ -107,7 +107,7 @@ func TestImportConversations(t *testing.T) {
 	if err != nil || len(subagents) != 1 || subagents[0].ConversationID != child.ConversationID {
 		t.Fatalf("subagents: %+v %v", subagents, err)
 	}
-	if vm := conversationVMOf(t, database, child.ConversationID); vm.Name != "hub" || !vm.Shared || vm.Dir != "/home/exedev/hub" {
+	if vm := conversationVMOf(t, database, child.ConversationID); vm.Name != "hub" || !vm.Shared || vm.Dir != "/srv/hub" {
 		t.Fatalf("subagent VM: %+v", vm)
 	}
 	if masters := ssh.calls(t, "master"); len(masters) != 1 {

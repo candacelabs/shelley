@@ -162,7 +162,7 @@ test("archiving a conversation on its own VM warns that the VM is deleted", (t) 
     error: "",
     ssh_dest: "",
     https_url: "",
-    dir: "/home/exedev/blog",
+    dir: "/srv/blog",
     conversation_archived: false,
   };
   workspace.data.value = { ...empty(), vms: [vm] };
@@ -190,7 +190,7 @@ test("every archive route confirms deleting the conversation's own VM first", as
     error: "",
     ssh_dest: "",
     https_url: "",
-    dir: "/home/exedev/blog",
+    dir: "/srv/blog",
     conversation_archived: false,
   };
   workspace.data.value = { ...empty(), vms: [vm] };

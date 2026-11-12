@@ -691,7 +691,7 @@ func (s *Service) makeBigPatchToolResponse(inputTokens uint64) *llm.Response {
 func (s *Service) makeMalformedPatchToolResponse(inputTokens uint64) *llm.Response {
 	// This malformed JSON has a string where an object is expected (patch field)
 	// Mimics the error: "cannot unmarshal string into Go struct field PatchInputOneSingular.patch"
-	malformedJSON := `{"path":"/home/agent/example.css","patch":"<parameter name=\"operation\">replace","oldText":".example {\n  color: red;\n}","newText":".example {\n  color: blue;\n}"}`
+	malformedJSON := `{"path":"/srv/example.css","patch":"<parameter name=\"operation\">replace","oldText":".example {\n  color: red;\n}","newText":".example {\n  color: blue;\n}"}`
 	toolInput := json.RawMessage(malformedJSON)
 	return &llm.Response{
 		ID:    fmt.Sprintf("pred-patch-malformed-%d", time.Now().UnixNano()),
