@@ -185,6 +185,8 @@ func (b *BashTool) run(ctx context.Context, req bashInput) llm.ToolOut {
 		if err := vm.Prepare(ctx); err != nil {
 			return llm.ErrorToolOut(err)
 		}
+	} else if b.Wrap != nil {
+		// wd is a sandbox path, not one on this host.
 	} else if _, err := os.Stat(wd); err != nil {
 		if os.IsNotExist(err) {
 			return llm.ErrorfToolOut("working directory does not exist: %s (use change_dir to switch to a valid directory)", wd)

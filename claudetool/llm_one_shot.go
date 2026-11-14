@@ -23,6 +23,7 @@ type LLMOneShotTool struct {
 	LLMProvider     LLMServiceProvider
 	ModelID         string // The conversation's current model ID (used as default)
 	WorkingDir      *MutableWorkingDir
+	Files           FileBackend      // where prompt files are read; nil is this host
 	AvailableModels []AvailableModel // Models the agent can choose from
 }
 
@@ -179,7 +180,7 @@ func (t *LLMOneShotTool) run(ctx context.Context, req llmOneShotInput) llm.ToolO
 		if !filepath.IsAbs(path) {
 			path = filepath.Join(wd, path)
 		}
-		data, err := os.ReadFile(path)
+		data, _, err := filesOrHost(t.Files).ReadFile(ctx, path)
 		if err != nil {
 			return llm.ErrorfToolOut("failed to read prompt file: %w", err)
 		}
@@ -274,15 +275,7 @@ func (t *LLMOneShotTool) run(ctx context.Context, req llmOneShotInput) llm.ToolO
 
 	// If no explicit output file but result is long, write to temp file
 	if outputPath == "" && len(resultText) > llmOneShotMaxInlineLen {
-		f, err := os.CreateTemp(wd, "llm-result-*.txt")
-		if err != nil {
-			f, err = os.CreateTemp("", "llm-result-*.txt")
-			if err != nil {
-				return llm.ErrorfToolOut("failed to create temp file: %w", err)
-			}
-		}
-		outputPath = f.Name()
-		f.Close()
+		outputPath = filepath.Join(wd, "llm-result-"+uuid.New().String()+".txt")
 	}
 
 	var display any
@@ -291,7 +284,12 @@ func (t *LLMOneShotTool) run(ctx context.Context, req llmOneShotInput) llm.ToolO
 	}
 
 	if outputPath != "" {
-		if err := os.WriteFile(outputPath, []byte(resultText), 0o644); err != nil {
+		files := filesOrHost(t.Files)
+		var current Version
+		if info, err := files.Stat(ctx, outputPath); err == nil {
+			current = info.Version
+		}
+		if _, err := files.WriteFile(ctx, outputPath, []byte(resultText), 0o644, current); err != nil {
 			return llm.ErrorfToolOut("failed to write output file: %w", err)
 		}
 		usage := fmt.Sprintf(" (model: %s, input_tokens: %d, output_tokens: %d)",

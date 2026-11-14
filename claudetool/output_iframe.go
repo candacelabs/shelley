@@ -2,7 +2,6 @@ package claudetool
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
@@ -14,6 +13,8 @@ import (
 // It requires a MutableWorkingDir to resolve relative file paths.
 type OutputIframeTool struct {
 	WorkingDir *MutableWorkingDir
+	// Files is where the files are read; nil is this host.
+	Files FileBackend
 }
 
 func (t *OutputIframeTool) Tool() *llm.Tool {
@@ -50,7 +51,7 @@ template to change one output.`
       "description": "Path to the HTML file to display. Relative paths are resolved from the working directory."
     },
     "title": {
-      "type": "string", 
+      "type": "string",
       "description": "Optional title describing the visualization"
     },
     "files": {
@@ -265,7 +266,7 @@ func (t *OutputIframeTool) run(ctx context.Context, input outputIframeInput) llm
 	}
 
 	// Read the main HTML file
-	data, err := os.ReadFile(path)
+	data, _, err := filesOrHost(t.Files).ReadFile(ctx, path)
 	if err != nil {
 		return llm.ErrorfToolOut("failed to read file: %v", err)
 	}
@@ -287,7 +288,7 @@ func (t *OutputIframeTool) run(ctx context.Context, input outputIframeInput) llm
 		if !filepath.IsAbs(filePath) {
 			filePath = filepath.Join(wd, filePath)
 		}
-		content, err := os.ReadFile(filePath)
+		content, _, err := filesOrHost(t.Files).ReadFile(ctx, filePath)
 		if err != nil {
 			return llm.ErrorfToolOut("failed to read file %q: %v", name, err)
 		}

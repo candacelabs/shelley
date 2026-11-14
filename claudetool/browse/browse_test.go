@@ -516,6 +516,7 @@ func TestReadImageTool(t *testing.T) {
 		t.Fatalf("Failed to create test image: %v", err)
 	}
 
+	browseTools.ReadFile = func(_ context.Context, path string) ([]byte, error) { return os.ReadFile(path) }
 	tool := browseTools.ReadImageTool()
 	input := fmt.Sprintf(`{"path": "%s"}`, testImagePath)
 
@@ -745,6 +746,7 @@ func TestReadImageToolResizesOversizedImage(t *testing.T) {
 	}
 	f.Close()
 
+	browseTools.ReadFile = func(_ context.Context, path string) ([]byte, error) { return os.ReadFile(path) }
 	tool := browseTools.ReadImageTool()
 	input := fmt.Sprintf(`{"path": "%s"}`, testImagePath)
 
@@ -805,6 +807,7 @@ func TestReadImageToolRejectsOversizedBytes(t *testing.T) {
 	}
 	f.Close()
 
+	browseTools.ReadFile = func(_ context.Context, path string) ([]byte, error) { return os.ReadFile(path) }
 	tool := browseTools.ReadImageTool()
 	input := fmt.Sprintf(`{"path": "%s"}`, testImagePath)
 	toolOut := tool.Run(ctx, []byte(input))
@@ -836,6 +839,7 @@ func TestReadImageToolNoServicePassesThrough(t *testing.T) {
 	}
 	f.Close()
 
+	browseTools.ReadFile = func(_ context.Context, path string) ([]byte, error) { return os.ReadFile(path) }
 	tool := browseTools.ReadImageTool()
 	input := fmt.Sprintf(`{"path": "%s"}`, testImagePath)
 	toolOut := tool.Run(t.Context(), []byte(input))
@@ -934,7 +938,7 @@ func TestParseTimeout(t *testing.T) {
 func TestRegisterBrowserTools(t *testing.T) {
 	ctx := t.Context()
 
-	tools, cleanup := RegisterBrowserTools(ctx)
+	tools, cleanup := RegisterBrowserTools(ctx, nil, nil)
 	t.Cleanup(cleanup)
 
 	if len(tools) != 2 {

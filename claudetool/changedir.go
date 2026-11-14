@@ -2,7 +2,9 @@ package claudetool
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,6 +26,8 @@ func tildeReplace(path string) string {
 type ChangeDirTool struct {
 	// WorkingDir is the shared mutable working directory.
 	WorkingDir *MutableWorkingDir
+	// Files is where directories are looked up; nil is this host.
+	Files FileBackend
 	// OnChange is called after the working directory changes successfully.
 	// This can be used to persist the change to a database.
 	OnChange func(newDir string)
@@ -85,14 +89,14 @@ func (c *ChangeDirTool) run(ctx context.Context, req changeDirInput) llm.ToolOut
 	targetPath = filepath.Clean(targetPath)
 
 	// Validate the directory exists
-	info, err := os.Stat(targetPath)
+	info, err := filesOrHost(c.Files).Stat(ctx, targetPath)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if errors.Is(err, fs.ErrNotExist) {
 			return llm.ErrorfToolOut("directory does not exist: %s", targetPath)
 		}
 		return llm.ErrorfToolOut("failed to stat path: %w", err)
 	}
-	if !info.IsDir() {
+	if !info.IsDir {
 		return llm.ErrorfToolOut("path is not a directory: %s", targetPath)
 	}
 

@@ -16,7 +16,7 @@ func TestIsEmoji(t *testing.T) {
 			t.Errorf("isEmoji(%q) = false", s)
 		}
 	}
-	for _, s := range []string{"", "ok", "1", "👍👍", "…", " 👍x", ":+1:", "->", "\uFE0F", "a\uFE0F", ".\uFE0F", "!"} {
+	for _, s := range []string{"", "ok", "1", "👍👍", "…", " 👍x", ":+1:", "->", "️", "a️", ".️", "!"} {
 		if isEmoji(s) {
 			t.Errorf("isEmoji(%q) = true", s)
 		}
@@ -34,7 +34,7 @@ func TestMessageUserReactionWithoutReplyToRefused(t *testing.T) {
 		{Reaction: "👍"},
 		{Text: "hi", ReplyTo: -1, EndTurn: true},
 	} {
-		if out := runMessageUser(context.Background(), noMessages{}, nil, t.TempDir(), in); out.Error == nil {
+		if out := runMessageUser(context.Background(), nil, noMessages{}, nil, t.TempDir(), in); out.Error == nil {
 			t.Errorf("%+v: sent", in)
 		}
 	}
@@ -57,7 +57,7 @@ func TestMessageUserSendsChatAttachments(t *testing.T) {
 	for _, text := range []string{"here it is", ""} {
 		t.Run(text, func(t *testing.T) {
 			chat := &fakeChat{reactErr: errors.New("reaction refused")}
-			out := runMessageUser(t.Context(), finder, chat, dir, MessageUserInput{
+			out := runMessageUser(t.Context(), nil, finder, chat, dir, MessageUserInput{
 				Text: text, Attachments: []string{"photo.png", "photo.png"},
 				ReplyTo: 17, Reaction: "👍", EndTurn: true,
 			})
@@ -107,13 +107,13 @@ func TestMessageUserStripsChatCitations(t *testing.T) {
 	for _, tt := range []struct {
 		name, text, want string
 	}{
-		{"cited prose", " \ue203It works.\ue204 \ue200cite\ue202turn0search0\ue201 ", "It works."},
+		{"cited prose", " It works. citeturn0search0 ", "It works."},
 		{"plain text", "Résumé 👍", "Résumé 👍"},
-		{"citations only", " \ue200cite\ue202turn0search0\ue201 ", ""},
+		{"citations only", " citeturn0search0 ", ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			chat := &fakeChat{}
-			out := runMessageUser(t.Context(), noMessages{}, chat, t.TempDir(), MessageUserInput{Text: tt.text, EndTurn: true})
+			out := runMessageUser(t.Context(), nil, noMessages{}, chat, t.TempDir(), MessageUserInput{Text: tt.text, EndTurn: true})
 			if tt.want == "" {
 				if out.Error == nil || len(chat.sent) != 0 || out.EndTurn {
 					t.Fatalf("empty message: %+v, sent %q", out, chat.sent)
@@ -137,14 +137,14 @@ func TestMessageUserSendsToChat(t *testing.T) {
 	finder := oneMessage{UserMessage{ID: "m1", SequenceID: 17, Text: "hello there", ExternalID: "ext-1"}}
 	reply := MessageUserInput{Text: "hi", ReplyTo: 17, Reaction: "👍"}
 	chat := &fakeChat{}
-	out := runMessageUser(t.Context(), finder, chat, t.TempDir(), reply)
+	out := runMessageUser(t.Context(), nil, finder, chat, t.TempDir(), reply)
 	if out.Error != nil {
 		t.Fatal(out.Error)
 	}
 	if want := []string{"send hi reply-to ext-1", "react 👍 ext-1"}; !slices.Equal(chat.sent, want) {
 		t.Fatalf("sent %q, want %q", chat.sent, want)
 	}
-	out = runMessageUser(t.Context(), finder, chat, t.TempDir(), MessageUserInput{Text: "by sequence", ReplyTo: 17})
+	out = runMessageUser(t.Context(), nil, finder, chat, t.TempDir(), MessageUserInput{Text: "by sequence", ReplyTo: 17})
 	if out.Error != nil || chat.sent[len(chat.sent)-1] != "send by sequence reply-to ext-1" {
 		t.Fatalf("sequence reply: %+v, sent %q", out, chat.sent)
 	}
@@ -152,22 +152,22 @@ func TestMessageUserSendsToChat(t *testing.T) {
 		{Text: "bad", ReplyTo: 16},
 		{Text: "bad", ReplyTo: -1},
 	} {
-		if got := runMessageUser(t.Context(), finder, chat, t.TempDir(), in); got.Error == nil {
+		if got := runMessageUser(t.Context(), nil, finder, chat, t.TempDir(), in); got.Error == nil {
 			t.Fatalf("invalid reply target %+v succeeded", in)
 		}
 	}
-	out = runMessageUser(t.Context(), finder, chat, t.TempDir(), MessageUserInput{Text: "plain"})
+	out = runMessageUser(t.Context(), nil, finder, chat, t.TempDir(), MessageUserInput{Text: "plain"})
 	if out.Error != nil || chat.sent[len(chat.sent)-1] != "send plain reply-to " {
 		t.Fatalf("plain message: %+v, sent %q", out, chat.sent)
 	}
 	uiFinder := oneMessage{UserMessage{ID: "ui-1", SequenceID: 19, Text: "from the UI"}}
-	out = runMessageUser(t.Context(), uiFinder, chat, t.TempDir(), MessageUserInput{Text: "UI reply", ReplyTo: 19})
+	out = runMessageUser(t.Context(), nil, uiFinder, chat, t.TempDir(), MessageUserInput{Text: "UI reply", ReplyTo: 19})
 	if out.Error != nil || chat.sent[len(chat.sent)-1] != "send UI reply reply-to " {
 		t.Fatalf("UI reply: %+v, sent %q", out, chat.sent)
 	}
 
 	chat = &fakeChat{sendErr: errors.New("opted_out")}
-	out = runMessageUser(t.Context(), finder, chat, t.TempDir(), reply)
+	out = runMessageUser(t.Context(), nil, finder, chat, t.TempDir(), reply)
 	if out.Error == nil || !strings.Contains(out.Error.Error(), "opted_out") || len(chat.sent) != 0 {
 		t.Fatalf("refused send: %v, sent %q", out.Error, chat.sent)
 	}
@@ -176,11 +176,11 @@ func TestMessageUserSendsToChat(t *testing.T) {
 	}
 
 	chat = &fakeChat{reactErr: errors.New("line_paused")}
-	out = runMessageUser(t.Context(), finder, chat, t.TempDir(), reply)
+	out = runMessageUser(t.Context(), nil, finder, chat, t.TempDir(), reply)
 	if out.Error != nil || out.Display == nil || !strings.Contains(out.LLMContent[0].Text, "line_paused") || strings.Contains(out.LLMContent[0].Text, "reacted") {
 		t.Fatalf("refused reaction after message: %+v", out)
 	}
-	out = runMessageUser(t.Context(), finder, chat, t.TempDir(), MessageUserInput{ReplyTo: 17, Reaction: "👍"})
+	out = runMessageUser(t.Context(), nil, finder, chat, t.TempDir(), MessageUserInput{ReplyTo: 17, Reaction: "👍"})
 	if out.Error == nil || !strings.Contains(out.Error.Error(), "line_paused") {
 		t.Fatalf("refused reaction: %v", out.Error)
 	}
@@ -192,25 +192,25 @@ func TestMessageUserSendsToChat(t *testing.T) {
 		{Text: "hi", ReplyTo: 999},
 		{Text: "see attached", Attachments: []string{file}},
 	} {
-		out = runMessageUser(t.Context(), finder, chat, t.TempDir(), in)
+		out = runMessageUser(t.Context(), nil, finder, chat, t.TempDir(), in)
 		if out.Error == nil || out.Display != nil || len(chat.sent) != 0 {
 			t.Fatalf("%+v: %+v, sent %q", in, out, chat.sent)
 		}
 	}
 
 	// ‼️ is a tapback, though ‼ is punctuation.
-	out = runMessageUser(t.Context(), finder, chat, t.TempDir(), MessageUserInput{ReplyTo: 17, Reaction: "‼️"})
+	out = runMessageUser(t.Context(), nil, finder, chat, t.TempDir(), MessageUserInput{ReplyTo: 17, Reaction: "‼️"})
 	if out.Error != nil || !slices.Equal(chat.sent, []string{"react ‼️ ext-1"}) {
 		t.Fatalf("‼️: %v, sent %q", out.Error, chat.sent)
 	}
-	tool := MessageUserTool(finder, chat, NewMutableWorkingDir(t.TempDir()))
+	tool := MessageUserTool(finder, chat, NewMutableWorkingDir(t.TempDir()), nil)
 	if !tool.Sequential {
 		t.Fatal("message_user is not sequential, so the chat could get messages out of order")
 	}
 	if !strings.Contains(tool.Description, "phone") || !strings.Contains(tool.Description, "Attach local") {
 		t.Fatalf("description for a chat: %s", tool.Description)
 	}
-	if MessageUserTool(finder, nil, NewMutableWorkingDir(t.TempDir())).Description != messageUserDescription {
+	if MessageUserTool(finder, nil, NewMutableWorkingDir(t.TempDir()), nil).Description != messageUserDescription {
 		t.Fatal("description without a chat changed")
 	}
 }

@@ -210,13 +210,18 @@ func NewToolSet(ctx context.Context, cfg ToolSetConfig) *ToolSet {
 			workingDir = "/"
 		}
 	}
-	var sandboxDir string
+	var files FileBackend
 	var sandboxErr error
 	if cfg.Sandbox != nil {
-		if dir, err := cfg.Sandbox.WorkingDir(ctx, cfg.ConversationID); err == nil {
-			workingDir, sandboxDir = dir, dir
+		dir, err := cfg.Sandbox.WorkingDir(ctx, cfg.ConversationID)
+		if err == nil {
+			files, err = cfg.Sandbox.Files(ctx, cfg.ConversationID)
+		}
+		if err == nil {
+			workingDir = dir
 		} else {
 			sandboxErr = fmt.Errorf("csf: this conversation's sandbox did not open; refusing to write on the host: %w", err)
+			files = refusedFiles{sandboxErr}
 		}
 	}
 	wd := NewMutableWorkingDir(workingDir)
@@ -248,14 +253,15 @@ func NewToolSet(ctx context.Context, cfg ToolSetConfig) *ToolSet {
 			patchProfile = llm.PatchProfile(svc)
 		}
 	}
-	patchTool := &PatchTool{WorkingDir: wd, Provider: patchProvider, Profile: patchProfile, VM: cfg.VM, Root: sandboxDir, Refusal: sandboxErr}
+	patchTool := &PatchTool{WorkingDir: wd, Provider: patchProvider, Profile: patchProfile, VM: cfg.VM, Files: files, Refusal: sandboxErr}
 
 	changeDirTool := &ChangeDirTool{
+		Files:      files,
 		WorkingDir: wd,
 		OnChange:   cfg.OnWorkingDirChange,
 	}
 
-	outputIframeTool := &OutputIframeTool{WorkingDir: wd}
+	outputIframeTool := &OutputIframeTool{WorkingDir: wd, Files: files}
 
 	tools := []*llm.Tool{
 		bashTool.Tool(),
@@ -300,7 +306,7 @@ func NewToolSet(ctx context.Context, cfg ToolSetConfig) *ToolSet {
 		tools = append(tools, CompactInPlaceTool(cfg.InPlaceCompactor))
 	}
 	if cfg.UserMessageFinder != nil {
-		tools = append(tools, MessageUserTool(cfg.UserMessageFinder, cfg.UserChat, wd))
+		tools = append(tools, MessageUserTool(cfg.UserMessageFinder, cfg.UserChat, wd, files))
 	}
 
 	// Add LLM one-shot tool if LLM provider is configured
@@ -309,6 +315,7 @@ func NewToolSet(ctx context.Context, cfg ToolSetConfig) *ToolSet {
 			LLMProvider:     cfg.LLMProvider,
 			ModelID:         cfg.ModelID,
 			WorkingDir:      wd,
+			Files:           files,
 			AvailableModels: availableModels,
 		}
 		tools = append(tools, llmOneShotTool.Tool())
@@ -323,7 +330,10 @@ func NewToolSet(ctx context.Context, cfg ToolSetConfig) *ToolSet {
 		}
 	}
 	if cfg.EnableBrowser && anyBrowserToolEnabled {
-		browserTools, browserCleanup := browse.RegisterBrowserTools(ctx)
+		browserTools, browserCleanup := browse.RegisterBrowserTools(ctx, func(ctx context.Context, path string) ([]byte, error) {
+			data, _, err := filesOrHost(files).ReadFile(ctx, path)
+			return data, err
+		}, wd.Get)
 		if len(browserTools) > 0 {
 			// If the model doesn't support image inputs, drop read_image — it
 			// returns image content the model cannot consume. The `browser`

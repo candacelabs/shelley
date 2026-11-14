@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -123,7 +122,7 @@ const targetExcerptRunes = 200
 
 // MessageUserTool returns the message_user tool. chat, if not nil, is the
 // external chat its messages also go to.
-func MessageUserTool(finder UserMessageFinder, chat UserChat, wd *MutableWorkingDir) *llm.Tool {
+func MessageUserTool(finder UserMessageFinder, chat UserChat, wd *MutableWorkingDir, files FileBackend) *llm.Tool {
 	description := messageUserDescription
 	if chat != nil {
 		chatDescription := messageUserChatDescription
@@ -143,12 +142,12 @@ func MessageUserTool(finder UserMessageFinder, chat UserChat, wd *MutableWorking
 			return json.Unmarshal(input, &in) == nil && in.EndTurn
 		},
 		Run: llm.RunJSON(func(ctx context.Context, in MessageUserInput) llm.ToolOut {
-			return runMessageUser(ctx, finder, chat, wd.Get(), in)
+			return runMessageUser(ctx, files, finder, chat, wd.Get(), in)
 		}),
 	}
 }
 
-func runMessageUser(ctx context.Context, finder UserMessageFinder, chat UserChat, cwd string, in MessageUserInput) llm.ToolOut {
+func runMessageUser(ctx context.Context, files FileBackend, finder UserMessageFinder, chat UserChat, cwd string, in MessageUserInput) llm.ToolOut {
 	if chat != nil {
 		in.Text = llm.StripInlineCitationMarkers(in.Text)
 	}
@@ -171,7 +170,7 @@ func runMessageUser(ctx context.Context, finder UserMessageFinder, chat UserChat
 
 	var display MessageUserDisplay
 	for _, p := range in.Attachments {
-		a, err := messageUserAttachment(cwd, p)
+		a, err := messageUserAttachment(ctx, files, cwd, p)
 		if err != nil {
 			return llm.ErrorToolOut(err)
 		}
@@ -232,7 +231,7 @@ func runMessageUser(ctx context.Context, finder UserMessageFinder, chat UserChat
 	return llm.ToolOut{LLMContent: llm.TextContent(result), Display: display, EndTurn: in.EndTurn}
 }
 
-func messageUserAttachment(cwd, p string) (MessageUserAttachment, error) {
+func messageUserAttachment(ctx context.Context, files FileBackend, cwd, p string) (MessageUserAttachment, error) {
 	if strings.TrimSpace(p) == "" {
 		return MessageUserAttachment{}, fmt.Errorf("empty attachment path; nothing was sent")
 	}
@@ -240,14 +239,14 @@ func messageUserAttachment(cwd, p string) (MessageUserAttachment, error) {
 		p = filepath.Join(cwd, p)
 	}
 	p = filepath.Clean(p)
-	fi, err := os.Stat(p)
+	fi, err := filesOrHost(files).Stat(ctx, p)
 	if err != nil {
 		return MessageUserAttachment{}, fmt.Errorf("attachment %s: %w; nothing was sent", p, err)
 	}
-	if !fi.Mode().IsRegular() {
+	if !fi.Mode.IsRegular() {
 		return MessageUserAttachment{}, fmt.Errorf("attachment %s is not a regular file; nothing was sent", p)
 	}
-	return MessageUserAttachment{Path: p, Name: fi.Name(), Size: fi.Size()}, nil
+	return MessageUserAttachment{Path: p, Name: filepath.Base(p), Size: fi.Size}, nil
 }
 
 // isEmoji reports whether s plausibly is one emoji: a single grapheme
@@ -260,7 +259,7 @@ func isEmoji(s string) bool {
 		return false
 	}
 	return strings.ContainsFunc(s, func(r rune) bool {
-		return unicode.Is(unicode.So, r) || r == '\u20E3' || strings.ContainsRune(punctuationEmoji, r)
+		return unicode.Is(unicode.So, r) || r == '⃣' || strings.ContainsRune(punctuationEmoji, r)
 	})
 }
 

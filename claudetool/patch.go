@@ -50,11 +50,11 @@ type PatchTool struct {
 	// VM, if set, is where the conversation's project work happens: each
 	// call names its target, the VM or this host (see VM).
 	VM VM
-	// Root, if set, confines local patches: a path whose real location is
-	// not Root or under it is refused.
-	Root string
-	// Refusal, if set, refuses every patch with it: the confinement Root
-	// would give could not be established.
+	// Files is where local (not VM) files are read and written; nil is this
+	// host's.
+	Files FileBackend
+	// Refusal, if set, refuses every patch with it: the conversation's
+	// sandbox files could not be opened.
 	Refusal        error
 	clipboardMu    sync.RWMutex
 	clipboards     map[string]string
@@ -63,54 +63,17 @@ type PatchTool struct {
 	pathLocks      []*patchPathLock
 }
 
-// realPath resolves the symlinks in path; for a path that does not exist
-// yet, those of its nearest existing ancestor.
-func realPath(path string) (string, error) {
-	dir := path
-	for {
-		_, err := os.Lstat(dir)
-		if err == nil {
-			break
-		}
-		if !errors.Is(err, os.ErrNotExist) {
-			return "", err
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return "", err
-		}
-		dir = parent
+func (p *PatchTool) files() FileBackend {
+	if p.Files == nil {
+		return defaultHostFiles
 	}
-	resolved, err := filepath.EvalSymlinks(dir)
-	if err != nil {
-		return "", err
-	}
-	rest, err := filepath.Rel(dir, path)
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(resolved, rest), nil
+	return p.Files
 }
 
-// checkRoot refuses path unless Root is unset or path's real location is
-// Root or under it.
-func (p *PatchTool) checkRoot(path string) error {
-	if p.Root == "" {
-		return nil
-	}
-	root, err := filepath.EvalSymlinks(p.Root)
-	if err != nil {
-		return fmt.Errorf("resolve patch root %q: %w", p.Root, err)
-	}
-	resolved, err := realPath(path)
-	if err != nil {
-		return fmt.Errorf("resolve path %q: %w", path, err)
-	}
-	rel, err := filepath.Rel(root, resolved)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return fmt.Errorf("path %q is outside %q", path, p.Root)
-	}
-	return nil
+// onHost reports whether local paths are files on this host.
+func (p *PatchTool) onHost() bool {
+	_, host := p.files().(*hostFileBackend)
+	return host
 }
 
 func canonicalPatchPath(path string) string {
@@ -126,13 +89,14 @@ func canonicalPatchPath(path string) string {
 // lockPath serializes patches to path, a local one, or one on vm by name.
 func (p *PatchTool) lockPath(vm VM, path string) func() {
 	var info os.FileInfo
+	local := vm == nil && p.onHost()
 	if vm != nil {
 		path = vm.Name() + ":" + path
-	} else {
+	} else if local {
 		path = canonicalPatchPath(path)
 		info, _ = os.Stat(path)
-	}
 
+	}
 	p.pathLocksMu.Lock()
 	var pathLock *patchPathLock
 	for _, candidate := range p.pathLocks {
@@ -153,7 +117,7 @@ func (p *PatchTool) lockPath(vm VM, path string) func() {
 
 	pathLock.mu.Lock()
 	return func() {
-		if vm == nil {
+		if local {
 			if info, err := os.Stat(path); err == nil {
 				pathLock.identity.Store(&patchFileIdentity{info: info})
 			}
@@ -410,6 +374,8 @@ type applyPatchMutation struct {
 	moveDestination []byte
 	moveMode        os.FileMode
 	moveOverwrote   bool
+	version         Version
+	moveVersion     Version
 	created         bool
 	deleted         bool
 }
@@ -522,10 +488,6 @@ func (p *PatchTool) runApplyPatch(ctx context.Context, text string) llm.ToolOut 
 				path = filepath.Join(p.getWorkingDir(), path)
 			}
 			path = filepath.Clean(path)
-			if err := p.checkRoot(path); err != nil {
-				p.logResult(ctx, "invalid_input", err)
-				return llm.ErrorToolOut(err)
-			}
 			pathSet[path] = struct{}{}
 		}
 	}
@@ -546,6 +508,7 @@ func (p *PatchTool) runApplyPatch(ctx context.Context, text string) llm.ToolOut 
 		}
 	}()
 
+	fsys := p.files()
 	mutations := make([]applyPatchMutation, 0, len(files))
 	var matchNotices []string
 	for _, file := range files {
@@ -554,10 +517,10 @@ func (p *PatchTool) runApplyPatch(ctx context.Context, text string) llm.ToolOut 
 			path = filepath.Join(p.getWorkingDir(), path)
 		}
 		path = filepath.Clean(path)
-		old, readErr := os.ReadFile(path)
-		mutation := applyPatchMutation{path: path, old: old, mode: 0o600}
-		if info, statErr := os.Stat(path); statErr == nil {
-			mutation.mode = info.Mode().Perm()
+		old, info, readErr := fsys.ReadFile(ctx, path)
+		mutation := applyPatchMutation{path: path, old: old, mode: 0o600, version: info.Version}
+		if readErr == nil {
+			mutation.mode = info.Mode.Perm()
 		}
 		if file.movePath != "" {
 			movePath := file.movePath
@@ -568,12 +531,11 @@ func (p *PatchTool) runApplyPatch(ctx context.Context, text string) llm.ToolOut 
 			if movePath != path {
 				mutation.movePath = movePath
 				mutation.moveMode = 0o600
-				if destination, destinationErr := os.ReadFile(movePath); destinationErr == nil {
+				if destination, destinationInfo, destinationErr := fsys.ReadFile(ctx, movePath); destinationErr == nil {
 					mutation.moveDestination = destination
 					mutation.moveOverwrote = true
-					if info, statErr := os.Stat(movePath); statErr == nil {
-						mutation.moveMode = info.Mode().Perm()
-					}
+					mutation.moveVersion = destinationInfo.Version
+					mutation.moveMode = destinationInfo.Mode.Perm()
 				} else if !errors.Is(destinationErr, os.ErrNotExist) {
 					err = destinationErr
 				}
@@ -670,27 +632,24 @@ func (p *PatchTool) runApplyPatch(ctx context.Context, text string) llm.ToolOut 
 	for i, mutation := range mutations {
 		switch {
 		case mutation.deleted:
-			err = os.Remove(mutation.path)
+			err = fsys.Remove(ctx, mutation.path, mutation.version)
 		case mutation.movePath != "":
-			err = os.MkdirAll(filepath.Dir(mutation.movePath), 0o700)
+			_, err = fsys.WriteFile(ctx, mutation.movePath, mutation.new, mutation.mode, mutation.moveVersion)
 			if err == nil {
-				err = os.WriteFile(mutation.movePath, mutation.new, mutation.mode)
-			}
-			if err == nil {
-				err = os.Remove(mutation.path)
+				err = fsys.Remove(ctx, mutation.path, mutation.version)
 				if err != nil {
-					rollbackApplyPatchMutation(mutation)
+					rollbackApplyPatchMutation(ctx, fsys, mutation)
 				}
 			}
 		default:
-			err = os.MkdirAll(filepath.Dir(mutation.path), 0o700)
-			if err == nil {
-				err = os.WriteFile(mutation.path, mutation.new, mutation.mode)
-			}
+			_, err = fsys.WriteFile(ctx, mutation.path, mutation.new, mutation.mode, mutation.version)
 		}
 		if err != nil {
 			for j := i - 1; j >= 0; j-- {
-				rollbackApplyPatchMutation(mutations[j])
+				rollbackApplyPatchMutation(ctx, fsys, mutations[j])
+			}
+			if errors.Is(err, ErrStale) {
+				err = errStaleRetry
 			}
 			p.logResult(ctx, "execution_failed", err)
 			return llm.ErrorToolOut(err)
@@ -716,21 +675,31 @@ func (p *PatchTool) runApplyPatch(ctx context.Context, text string) llm.ToolOut 
 	}
 }
 
-func rollbackApplyPatchMutation(mutation applyPatchMutation) {
+// restore puts data back at path, best effort: whatever is there now is
+// replaced.
+func restore(ctx context.Context, files FileBackend, path string, data []byte, mode os.FileMode) {
+	var current Version
+	if info, err := files.Stat(ctx, path); err == nil {
+		current = info.Version
+	}
+	_, _ = files.WriteFile(ctx, path, data, mode, current)
+}
+
+func rollbackApplyPatchMutation(ctx context.Context, files FileBackend, mutation applyPatchMutation) {
 	switch {
 	case mutation.created:
-		_ = os.Remove(mutation.path)
+		_ = files.Remove(ctx, mutation.path, versionOf(mutation.new))
 	case mutation.deleted:
-		_ = os.WriteFile(mutation.path, mutation.old, mutation.mode)
+		restore(ctx, files, mutation.path, mutation.old, mutation.mode)
 	case mutation.movePath != "":
-		_ = os.WriteFile(mutation.path, mutation.old, mutation.mode)
+		restore(ctx, files, mutation.path, mutation.old, mutation.mode)
 		if mutation.moveOverwrote {
-			_ = os.WriteFile(mutation.movePath, mutation.moveDestination, mutation.moveMode)
+			restore(ctx, files, mutation.movePath, mutation.moveDestination, mutation.moveMode)
 		} else {
-			_ = os.Remove(mutation.movePath)
+			_ = files.Remove(ctx, mutation.movePath, versionOf(mutation.new))
 		}
 	default:
-		_ = os.WriteFile(mutation.path, mutation.old, mutation.mode)
+		restore(ctx, files, mutation.path, mutation.old, mutation.mode)
 	}
 }
 
@@ -1048,11 +1017,6 @@ func (p *PatchTool) runInput(ctx context.Context, input PatchInput) llm.ToolOut 
 		input.Path = filepath.Join(dir, input.Path)
 	}
 	input.Path = filepath.Clean(input.Path)
-	if vm == nil {
-		if err := p.checkRoot(input.Path); err != nil {
-			return llm.ErrorToolOut(err)
-		}
-	}
 	unlockClipboards := p.lockClipboards(input.Patches)
 	defer unlockClipboards()
 	unlockPath := p.lockPath(vm, input.Path)
@@ -1116,8 +1080,16 @@ func (p *PatchTool) patchRun(ctx context.Context, input *PatchInput) llm.ToolOut
 	}
 	// TODO: check whether the file is autogenerated, and if so, require a "force" flag to modify it.
 
-	files := newHostFS(input.vm)
-	orig, err := files.ReadFile(ctx, input.Path)
+	var orig []byte
+	var version Version
+	var err error
+	if input.vm != nil {
+		orig, err = vmFS{input.vm}.ReadFile(ctx, input.Path)
+	} else {
+		var info FileInfo
+		orig, info, err = p.files().ReadFile(ctx, input.Path)
+		version = info.Version
+	}
 	// If the file doesn't exist, we can still apply patches
 	// that don't require finding existing text.
 	switch {
@@ -1284,7 +1256,15 @@ func (p *PatchTool) patchRun(ctx context.Context, input *PatchInput) llm.ToolOut
 	if err != nil {
 		return llm.ErrorToolOut(err)
 	}
-	if err := files.WriteFile(ctx, input.Path, patched, 0o600); err != nil {
+	if input.vm != nil {
+		err = vmFS{input.vm}.WriteFile(ctx, input.Path, patched, 0o600)
+	} else {
+		_, err = p.files().WriteFile(ctx, input.Path, patched, 0o600, version)
+	}
+	if errors.Is(err, ErrStale) {
+		return llm.ErrorToolOut(errStaleRetry)
+	}
+	if err != nil {
 		return llm.ErrorfToolOut("failed to write patched contents to file %q: %w", input.Path, err)
 	}
 

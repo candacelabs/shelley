@@ -11,8 +11,10 @@ import (
 // The browser will be initialized lazily when a browser tool is first used.
 // Per-image size limits are looked up from the llm.Service in the tool call
 // context at run time, not configured here.
-func RegisterBrowserTools(ctx context.Context) ([]*llm.Tool, func()) {
+func RegisterBrowserTools(ctx context.Context, readFile func(context.Context, string) ([]byte, error), workingDir func() string) ([]*llm.Tool, func()) {
 	browserTools := NewBrowseTools(ctx, 0)
+	browserTools.ReadFile = readFile
+	browserTools.WorkingDir = workingDir
 
 	return browserTools.GetTools(), func() {
 		browserTools.Close()

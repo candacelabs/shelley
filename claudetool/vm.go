@@ -7,9 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 )
 
@@ -118,31 +116,6 @@ s=$?
 rm -f -- "$e.in"
 printf '%d\n' "$s" >"$e.tmp" && mv -f -- "$e.tmp" "$e"
 exit "$s"`
-
-// hostFS is the file access patch needs, on whichever machine holds the file.
-type hostFS interface {
-	ReadFile(ctx context.Context, path string) ([]byte, error)
-	// WriteFile writes path, creating its directory: like os.WriteFile, a
-	// new file gets perm and an existing one keeps its mode.
-	WriteFile(ctx context.Context, path string, data []byte, perm fs.FileMode) error
-}
-
-func newHostFS(vm VM) hostFS {
-	if vm == nil {
-		return localFS{}
-	}
-	return vmFS{vm}
-}
-
-type localFS struct{}
-
-func (localFS) ReadFile(_ context.Context, path string) ([]byte, error) { return os.ReadFile(path) }
-func (localFS) WriteFile(_ context.Context, path string, data []byte, perm fs.FileMode) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return fmt.Errorf("failed to create directory %q: %w", filepath.Dir(path), err)
-	}
-	return os.WriteFile(path, data, perm)
-}
 
 // vmFS is a VM's files, over ssh. Its caller prepares the VM.
 type vmFS struct{ vm VM }

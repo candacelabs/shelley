@@ -155,7 +155,7 @@ func TestChannelImageReplies(t *testing.T) {
 				text = ""
 			}
 			tool := claudetool.MessageUserTool(userMessageFinder{db: database, conversationID: conv.ConversationID},
-				channelChat{s: server, conversationID: conv.ConversationID}, claudetool.NewMutableWorkingDir(dir))
+				channelChat{s: server, conversationID: conv.ConversationID}, claudetool.NewMutableWorkingDir(dir), nil)
 			input, _ := json.Marshal(claudetool.MessageUserInput{
 				Text: text, Attachments: names, ReplyTo: typed[0].SequenceID, EndTurn: true,
 			})

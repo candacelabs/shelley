@@ -5,11 +5,14 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -59,6 +62,11 @@ type DownloadInfo struct {
 
 // BrowseTools contains all browser tools and manages a shared browser instance
 type BrowseTools struct {
+	// ReadFile reads the image files read_image names.
+	ReadFile func(ctx context.Context, path string) ([]byte, error)
+	// WorkingDir returns the conversation's working directory, which relative
+	// read_image paths resolve against.
+	WorkingDir       func() string
 	ctx              context.Context
 	allocCtx         context.Context
 	allocCancel      context.CancelFunc
@@ -1030,26 +1038,27 @@ type readImageInput struct {
 }
 
 func (b *BrowseTools) readImageRun(ctx context.Context, input readImageInput) llm.ToolOut {
-	// Check if the path exists
-	if _, err := os.Stat(input.Path); os.IsNotExist(err) {
-		return llm.ErrorfToolOut("image file not found: %s", input.Path)
+	imagePath := input.Path
+	if !path.IsAbs(imagePath) {
+		imagePath = path.Join(b.WorkingDir(), imagePath)
 	}
-
-	// Read the file
-	imageData, err := os.ReadFile(input.Path)
+	imageData, err := b.ReadFile(ctx, imagePath)
+	if errors.Is(err, fs.ErrNotExist) {
+		return llm.ErrorfToolOut("image file not found: %s", imagePath)
+	}
 	if err != nil {
 		return llm.ErrorfToolOut("failed to read image file: %w", err)
 	}
 
 	maxDimension, maxBytes := imageLimits(ctx)
-	prepared, err := imageutil.Prepare(imageData, input.Path, maxDimension, maxBytes)
+	prepared, err := imageutil.Prepare(imageData, imagePath, maxDimension, maxBytes)
 	if err != nil {
 		return llm.ErrorToolOut(err)
 	}
 
 	base64Data := base64.StdEncoding.EncodeToString(prepared.Data)
 
-	description := fmt.Sprintf("Image from %s (type: %s)", input.Path, prepared.MediaType)
+	description := fmt.Sprintf("Image from %s (type: %s)", imagePath, prepared.MediaType)
 	if prepared.Converted {
 		description += " [converted from HEIC]"
 	}
@@ -1057,10 +1066,7 @@ func (b *BrowseTools) readImageRun(ctx context.Context, input readImageInput) ll
 		description += " [resized to fit model limits]"
 	}
 
-	display, err := readImageDisplay(input.Path, prepared)
-	if err != nil {
-		return llm.ErrorToolOut(err)
-	}
+	display := readImageDisplay(imagePath, prepared)
 
 	return llm.ToolOut{LLMContent: []llm.Content{
 		{
@@ -1084,14 +1090,10 @@ func (b *BrowseTools) readImageRun(ctx context.Context, input readImageInput) ll
 // comments in them so a region the user marks crops out of this file. They are
 // omitted when unknown -- a format Go can't decode is also one it can't resize,
 // so the rendered image is the file itself.
-func readImageDisplay(path string, prepared imageutil.Prepared) (map[string]any, error) {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return nil, fmt.Errorf("resolve image path %s: %w", path, err)
-	}
+func readImageDisplay(imagePath string, prepared imageutil.Prepared) map[string]any {
 	display := map[string]any{
 		"type": "read_image",
-		"path": abs,
+		"path": imagePath,
 	}
 	if prepared.SourceWidth > 0 && prepared.SourceHeight > 0 {
 		display["source_width"] = prepared.SourceWidth
@@ -1102,7 +1104,7 @@ func readImageDisplay(path string, prepared imageutil.Prepared) (map[string]any,
 	if prepared.SourceOrientation != imageutil.OrientationNormal {
 		display["source_orientation"] = int(prepared.SourceOrientation)
 	}
-	return display, nil
+	return display
 }
 
 func imageLimits(ctx context.Context) (maxDimension, maxBytes int) {
