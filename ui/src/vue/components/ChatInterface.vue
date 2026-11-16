@@ -4741,27 +4741,42 @@ watch(
   },
 );
 
-// Initialize a new conversation's CWD: localStorage > mostRecentCwd > server default.
-// Reopened drafts are initialized from their stored cwd above.
+// Whether a remembered directory still exists. A failed check counts as
+// existing: sendFirstMessage validates again and says why.
+async function cwdExists(cwd: string): Promise<boolean> {
+  try {
+    return (await api.validateCwd(cwd)).valid;
+  } catch {
+    return true;
+  }
+}
+
+// Initialize a new conversation's CWD from the first candidate that still
+// exists: localStorage > mostRecentCwd > server default. A remembered
+// directory can be gone (a deleted worktree, or an embedder's per-conversation
+// directory removed with it); starting there would refuse the first message
+// with "Invalid working directory", so it is skipped, and a stored one that is
+// gone is forgotten. Reopened drafts are initialized from their stored cwd above.
+let cwdInitGeneration = 0;
 watch(
   [() => props.mostRecentCwd, cwdInitialized],
-  () => {
+  async () => {
     if (cwdInitialized.value) return;
+    const generation = ++cwdInitGeneration;
+    const picked = selectedCwd.value;
     const storedCwd = localStorage.getItem("shelley_selected_cwd");
-    if (storedCwd) {
-      selectedCwd.value = storedCwd;
-      cwdInitialized.value = true;
-      return;
-    }
-    if (props.mostRecentCwd) {
-      selectedCwd.value = props.mostRecentCwd;
-      cwdInitialized.value = true;
-      return;
-    }
-    const defaultCwd = window.__SHELLEY_INIT__?.default_cwd || "";
-    if (defaultCwd) {
-      selectedCwd.value = defaultCwd;
-      cwdInitialized.value = true;
+    const candidates = [storedCwd, props.mostRecentCwd, window.__SHELLEY_INIT__?.default_cwd];
+    for (const candidate of candidates) {
+      if (!candidate) continue;
+      const exists = await cwdExists(candidate);
+      // Superseded, or the user picked a directory while this one was checked.
+      if (generation !== cwdInitGeneration || cwdInitialized.value || selectedCwd.value !== picked) return;
+      if (exists) {
+        selectedCwd.value = candidate;
+        cwdInitialized.value = true;
+        return;
+      }
+      if (candidate === storedCwd) localStorage.removeItem("shelley_selected_cwd");
     }
   },
   { immediate: true },
